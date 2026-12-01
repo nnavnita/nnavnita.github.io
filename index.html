@@ -394,7 +394,7 @@
               <span class="dot" style="background:#B7410E"></span>
               <h3 class="card-title">kerby</h3>
             </div>
-            <p class="card-desc">Real-time street parking finder for Melbourne CBD, built on live City of Melbourne sensor data — Rust/Axum API over PostGIS, Redis-backed spatial cache, React Native app with turn-by-turn nav. Native CarPlay/Android Auto is deliberately shelved: it needs an Expo bare-workflow eject, so it waits until usage justifies that maintenance cost.</p>
+            <p class="card-desc">Real-time street parking finder for Melbourne CBD, built on live City of Melbourne sensor data — Rust/Axum API running spatial queries over bay geometry in PostGIS, Redis caching live sensor state, React Native app with voice-guided turn-by-turn nav. Native CarPlay/Android Auto is deliberately shelved: it needs an Expo bare-workflow eject, so it waits until usage justifies that maintenance cost.</p>
             <div class="chips"><span class="chip" style="--c:#B7410E">Rust</span><span class="chip" style="--c:#3178C6">TypeScript</span><span class="chip" style="--c:#149ECA">React Native</span><span class="chip" style="--c:#336791">PostGIS</span></div>
           </a>
         </div>
@@ -416,8 +416,8 @@
               <span class="dot" style="background:#02569B"></span>
               <h3 class="card-title">tempo</h3>
             </div>
-            <p class="card-desc">Social calendar app — per-event visibility (private/friends/public) enforced by Firestore security rules, Google Calendar two-way sync, and join-request/invite flows that auto-block time on both calendars.</p>
-            <div class="chips"><span class="chip" style="--c:#02569B">Flutter</span><span class="chip" style="--c:#9a9a9a">Firebase</span><span class="chip" style="--c:#40C4FF">Riverpod</span><span class="chip" style="--c:#4285F4">Google Calendar API</span></div>
+            <p class="card-desc">Personal auto-scheduling planner — tasks carry a duration and a deadline; it reads your Google Calendar, finds genuinely free gaps, places the work into them, and re-plans when you slip. Built around the four ways a task gets missed (never captured, captured but buried, never given time, reminded at a useless moment), so v1 is a thin slice through all four rather than one of them built deep. Timezone-aware, so planning survives DST.</p>
+            <div class="chips"><span class="chip" style="--c:#02569B">Flutter</span><span class="chip" style="--c:#FFCA28">Firebase</span><span class="chip" style="--c:#F5820B">Cloud Functions</span><span class="chip" style="--c:#40C4FF">Riverpod</span><span class="chip" style="--c:#4285F4">Google Calendar API</span></div>
         </a>
         <div class="card">
           <a class="card-repo" href="https://github.com/nnavnita/iso20022" aria-label="iso20022 source on GitHub" title="Source on GitHub">

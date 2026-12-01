@@ -60,7 +60,7 @@ DESCRIPTION_OVERRIDE: dict[str, str] = {
     "netreach": "AWS-style network reachability analyzer — parses VPC / subnet / SG / NACL / route-table / TGW config into a graph and walks packets end-to-end, citing the exact rule that blocks.",
     "xflow": "XDP-based per-flow observability for Linux — an eBPF program in C plus a cilium/ebpf loader that surfaces per 5-tuple counters and per-reason parse-drop stats.",
     "bgp-mini": "Minimal BGP-4 speaker in Go — implements the RFC 4271 FSM, OPEN / KEEPALIVE / UPDATE / NOTIFICATION, and a Loc-RIB; peers with GoBGP in Docker.",
-    "kerby": "Real-time street parking finder for Melbourne CBD, built on live City of Melbourne sensor data — Rust/Axum API over PostGIS, Redis-backed spatial cache, React Native app with turn-by-turn nav. Native CarPlay/Android Auto is deliberately shelved: it needs an Expo bare-workflow eject, so it waits until usage justifies that maintenance cost.",
+    "kerby": "Real-time street parking finder for Melbourne CBD, built on live City of Melbourne sensor data — Rust/Axum API running spatial queries over bay geometry in PostGIS, Redis caching live sensor state, React Native app with voice-guided turn-by-turn nav. Native CarPlay/Android Auto is deliberately shelved: it needs an Expo bare-workflow eject, so it waits until usage justifies that maintenance cost.",
     "gambit": "Rust chess engine with bitboards, alpha-beta search, and iterative deepening — compiled to WebAssembly for browser play.",
     "kural": "Self-hostable voice-AI agent framework — bring your own LLM, speech, and telephony keys, run for the cost of a phone number. Each stage (STT, LLM, TTS) sits behind a small adapter interface, so switching providers is a config value, not a rewrite.",
     "migrate": "Logseq plugin that auto-migrates unfinished TODOs into today's journal page.",
@@ -69,7 +69,7 @@ DESCRIPTION_OVERRIDE: dict[str, str] = {
     "confinqa-agent": "Tool-based conversational agent for multi-turn numerical reasoning over financial documents — typed arithmetic grounded in a standalone MCP server, program-alignment scoring against gold reasoning traces, 84%+ on the ConvFinQA dev split.",
     "jars": "A todo list you don't get to choose from \u2014 each list is a jar, each item a folded note you draw at random, then put back, mark done, or bin. Rust compiled to WebAssembly, with the watercolour artwork generated procedurally as SVG filters and rasterized once per colour rather than shipped as assets. Local-only: no accounts, no server, nothing uploaded.",
     "iso20022": "Interactive encyclopedia of the ISO 20022 payments core \u2014 19 messages across pain/pacs/camt/remt/head with annotated field trees, legacy SWIFT MT field-level mappings (including the gaps in both directions), and CBPR+/SEPA/NPP/Fedwire scheme overlays. Authored as JSON and inlined into a single dependency-free page at build time; CI fails if the committed build drifts from the data.",
-    "tempo": "Social calendar app — per-event visibility (private/friends/public) enforced by Firestore security rules, Google Calendar two-way sync, and join-request/invite flows that auto-block time on both calendars.",
+    "tempo": "Personal auto-scheduling planner — tasks carry a duration and a deadline; it reads your Google Calendar, finds genuinely free gaps, places the work into them, and re-plans when you slip. Built around the four ways a task gets missed (never captured, captured but buried, never given time, reminded at a useless moment), so v1 is a thin slice through all four rather than one of them built deep. Timezone-aware, so planning survives DST.",
 }
 
 # Repos owned by GITHUB_USER that should not be listed as personal projects.
@@ -119,7 +119,7 @@ TECH_MAP: dict[str, list[str]] = {
     "jars": ["Rust", "WebAssembly", "Leptos", "Canvas2D", "IndexedDB"],
     "iso20022": ["JavaScript", "Python", "ISO 20022", "SWIFT MT"],
     "bloom": ["Flutter", "Dart", "Riverpod", "Hive"],
-    "tempo": ["Flutter", "Firebase", "Riverpod", "Google Calendar API"],
+    "tempo": ["Flutter", "Firebase", "Cloud Functions", "Riverpod", "Google Calendar API"],
     "migrate": ["TypeScript", "Logseq Plugin API"],
     "BrainParse": ["TypeScript", "VS Code API"],
     "kitsune": ["JavaScript", "HTML", "CSS"],
@@ -167,6 +167,8 @@ LANG_COLORS: dict[str, str] = {
     "Django": "#0C4B33",
     "Streamlit": "#FF4B4B",
     "Flutter": "#02569B",
+    "Firebase": "#FFCA28",
+    "Cloud Functions": "#F5820B",
     "Riverpod": "#40C4FF",
     "Hive": "#FFB300",
     "Typer": "#4B8BBE",
