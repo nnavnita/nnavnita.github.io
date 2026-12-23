@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """Regenerate the Projects section of index.html from the GitHub API.
 
-Fetches all public repos owned by GITHUB_USER, filters forks / archived / no
-description / EXCLUDE, sorts by last-push date desc (most recently active
-project first), and rewrites the block between `<!-- PROJECTS:START -->` and
-`<!-- PROJECTS:END -->` in index.html.
+The page lists an explicit, curated set of projects — the ones a stranger can
+actually use, meaning it runs in a browser or installs from an official
+marketplace. `LISTED` below is that set, in page order; nothing else renders.
+The full list of repos lives at github.com/nnavnita and the page links there.
 
-Each card includes: title, description, primary-language dot, tech chips, and
-a link to the repo.
+Card text is the repo's GitHub description, verbatim. There is deliberately no
+override table: a description is edited on the repo, and the daily refresh
+carries it here.
+
+Each card includes: title, description, primary-language dot, tech chips, and a
+link to the project plus a small GitHub-icon link to the source.
 
 Runs in CI (see .github/workflows/update-projects.yml) and locally.
 """
@@ -21,112 +25,51 @@ import re
 import sys
 import urllib.error
 import urllib.request
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
-
-# Only projects with activity (pushed_at) within this window make the cut.
-# Keeps the page focused on current work; anything dormant for 12+ months
-# drops off automatically.
-ACTIVE_WINDOW_DAYS = 365
 
 GITHUB_USER = os.environ.get("GITHUB_USER", "nnavnita")
 INDEX_PATH = Path(__file__).resolve().parent.parent / "index.html"
 START = "<!-- PROJECTS:START -->"
 END = "<!-- PROJECTS:END -->"
 
-# Repos rendered first, in this order — the projects with the most
-# real-world scope (infra, live data, deployed systems). Everything else
-# follows in recency order.
-FEATURED: list[str] = ["kerby", "kural"]
+# The page, in order. A project earns a slot by being usable by a stranger:
+# it runs in a browser, or it installs from an official marketplace. Adding a
+# project is a deliberate edit here — repos do not appear on their own.
+#
+# Every name here must also have a LANDING_URL entry and a GitHub description;
+# `select_listed` fails the build otherwise, so a card cannot advertise
+# something nobody can get.
+LISTED: list[str] = [
+    "iso20022",
+    "jars",
+    "gambit",
+    "migrate",
+    "BrainParse",
+]
 
-# Optional landing URL per repo. When set, the card links to the landing and
-# a small GitHub-icon link is added pointing to the source repo.
+# Where each card points. The card title links here; a small GitHub icon links
+# to the source repo alongside it.
 LANDING_URL: dict[str, str] = {
-    "aegis": "https://nnavnita.com/aegis/",
-    "ruler": "https://nnavnita.com/ruler/",
-    "kerby": "https://nnavnita.com/kerby/",
-    "kural": "https://nnavnita.com/kural/",
-    "gambit": "https://nnavnita.com/gambit/",
-    "jars": "https://nnavnita.com/jars/",
     "iso20022": "https://nnavnita.com/iso20022/",
+    "jars": "https://nnavnita.com/jars/",
+    "gambit": "https://nnavnita.com/gambit/",
     "migrate": "https://github.com/logseq/marketplace/tree/master/packages/migrate",
     "BrainParse": "https://marketplace.visualstudio.com/items?itemName=NNavnita.brainparse",
-}
-
-# Override the GitHub description for a repo (to sharpen for a systems audience).
-DESCRIPTION_OVERRIDE: dict[str, str] = {
-    "aegis": "Config-driven ML library for triaging false-positive sanctions alerts (Fircosoft-style hit lists) — an XGBoost + SHAP classifier and a RIPPER rule miner learn from analyst dispositions, no LLMs in the runtime, every decision auditable.",
-    "ruler": "Visual rule-engine studio — WYSIWYG JDM decision-graph editor with live trace overlay and audit history, backed by a Python engine wrapping GoRules Zen.",
-    "netreach": "AWS-style network reachability analyzer — parses VPC / subnet / SG / NACL / route-table / TGW config into a graph and walks packets end-to-end, citing the exact rule that blocks.",
-    "xflow": "XDP-based per-flow observability for Linux — an eBPF program in C plus a cilium/ebpf loader that surfaces per 5-tuple counters and per-reason parse-drop stats.",
-    "bgp-mini": "Minimal BGP-4 speaker in Go — implements the RFC 4271 FSM, OPEN / KEEPALIVE / UPDATE / NOTIFICATION, and a Loc-RIB; peers with GoBGP in Docker.",
-    "kerby": "Real-time street parking finder for Melbourne CBD, built on live City of Melbourne sensor data — Rust/Axum API running spatial queries over bay geometry in PostGIS, Redis caching live sensor state, React Native app with voice-guided turn-by-turn nav. Native CarPlay/Android Auto is deliberately shelved: it needs an Expo bare-workflow eject, so it waits until usage justifies that maintenance cost.",
-    "gambit": "Rust chess engine with bitboards, alpha-beta search, and iterative deepening — compiled to WebAssembly for browser play.",
-    "kural": "Self-hostable voice-AI agent framework — bring your own LLM, speech, and telephony keys, run for the cost of a phone number. Each stage (STT, LLM, TTS) sits behind a small adapter interface, so switching providers is a config value, not a rewrite.",
-    "migrate": "Logseq plugin that auto-migrates unfinished TODOs into today's journal page.",
-    "pdf2csv": "Extract structured data from templated PDFs into a single CSV — rule-based, offline, YAML template.",
-    "bloom": "Local-first plant journal for logging plant care and tracking growth over time.",
-    "confinqa-agent": "Tool-based conversational agent for multi-turn numerical reasoning over financial documents — typed arithmetic grounded in a standalone MCP server, program-alignment scoring against gold reasoning traces, 84%+ on the ConvFinQA dev split.",
-    "jars": "A todo list you don't get to choose from \u2014 each list is a jar, each item a folded note you draw at random, then put back, mark done, or bin. Rust compiled to WebAssembly, with the watercolour artwork generated procedurally as SVG filters and rasterized once per colour rather than shipped as assets. Local-only: no accounts, no server, nothing uploaded.",
-    "iso20022": "Interactive encyclopedia of the ISO 20022 payments core \u2014 19 messages across pain/pacs/camt/remt/head with annotated field trees, legacy SWIFT MT field-level mappings (including the gaps in both directions), and CBPR+/SEPA/NPP/Fedwire scheme overlays. Authored as JSON and inlined into a single dependency-free page at build time; CI fails if the committed build drifts from the data.",
-    "tempo": "Personal auto-scheduling planner — tasks carry a duration and a deadline; it reads your Google Calendar, finds genuinely free gaps, places the work into them, and re-plans when you slip. Built around the four ways a task gets missed (never captured, captured but buried, never given time, reminded at a useless moment), so v1 is a thin slice through all four rather than one of them built deep. Timezone-aware, so planning survives DST.",
-}
-
-# Repos owned by GITHUB_USER that should not be listed as personal projects.
-# Reasons: listed under Contributions instead, superseded, or old learning
-# projects that don't represent current work.
-EXCLUDE = {
-    # Now a contribution (transfer to SarthakHackathon pending)
-    "nambikai-site",
-    # Explicitly hidden from the landing (no longer represent current work)
-    "artha",
-    "bloom",
-    "garden",
-    "kitsune",
-    # Learning follow-alongs / tutorials
-    "binaryClock",
-    "grokking-go",
-    "dodgeTheCreeps",
-    "todo",
-    "vetti",
-    "tapDog",
-    "randomFox",
-    "firstPlatformer",
-    "firstKart",
-    "firstFPS",
-    "my-component-library",
-    "taggerRecommender",
-    "textClf",
-    # Scratch / incomplete
-    "project-euler",
-    "cuss-bank",
-    "fractal-generator",
 }
 
 # Curated tech chips per repo. If a repo is not listed here, we fall back to
 # the top 3 languages from the GitHub "languages" endpoint.
 TECH_MAP: dict[str, list[str]] = {
-    "aegis": ["Python", "XGBoost", "SHAP", "wittgenstein", "scikit-learn"],
-    "ruler": ["TypeScript", "React", "Python", "FastAPI", "GoRules JDM"],
-    "netreach": ["Go", "gonum/graph", "cobra", "YAML"],
-    "xflow": ["Go", "eBPF", "XDP", "cilium/ebpf"],
-    "bgp-mini": ["Go", "BGP-4", "TCP", "Docker"],
-    "pdf2csv": ["Python", "Streamlit", "pdfplumber", "Typer"],
-    "kural": ["Python", "Pipecat", "Twilio", "FastAPI"],
-    "confinqa-agent": ["Python", "MCP", "OpenAI Responses API", "Pydantic"],
-    "kerby": ["Rust", "TypeScript", "React Native", "PostGIS"],
-    "gambit": ["Rust", "WebAssembly", "JavaScript"],
-    "jars": ["Rust", "WebAssembly", "Leptos", "Canvas2D", "IndexedDB"],
     "iso20022": ["JavaScript", "Python", "ISO 20022", "SWIFT MT"],
-    "bloom": ["Flutter", "Dart", "Riverpod", "Hive"],
-    "tempo": ["Flutter", "Firebase", "Cloud Functions", "Riverpod", "Google Calendar API"],
+    "jars": ["Rust", "WebAssembly", "Leptos", "Canvas2D", "IndexedDB"],
+    "gambit": ["Rust", "WebAssembly", "JavaScript"],
     "migrate": ["TypeScript", "Logseq Plugin API"],
     "BrainParse": ["TypeScript", "VS Code API"],
-    "kitsune": ["JavaScript", "HTML", "CSS"],
-    "artha": ["Python"],
 }
 
-# GitHub linguist-style colors for language dots. Fallback = neutral.
+# GitHub linguist-style colors for language dots. Fallback = neutral. Kept
+# broader than TECH_MAP needs, so a newly listed project usually already has
+# its colours here.
 LANG_COLORS: dict[str, str] = {
     # Languages
     "Python": "#FFD43B",
@@ -144,7 +87,6 @@ LANG_COLORS: dict[str, str] = {
     "C": "#555555",
     "Ruby": "#701516",
     "Java": "#B07219",
-    "Go": "#00ADD8",
     # BGP / net protocol chips
     "eBPF": "#00568C",
     "XDP": "#00568C",
@@ -172,6 +114,7 @@ LANG_COLORS: dict[str, str] = {
     "Riverpod": "#40C4FF",
     "Hive": "#FFB300",
     "Typer": "#4B8BBE",
+    "Leptos": "#EF3939",
     # SDKs / APIs
     "Pipecat": "#8B5CF6",
     "Twilio": "#F22F46",
@@ -186,6 +129,8 @@ LANG_COLORS: dict[str, str] = {
     "PostGIS": "#336791",
     "pdfplumber": "#FFD43B",
     "Supabase": "#3ECF8E",
+    "Canvas2D": "#E8A33D",
+    "IndexedDB": "#4B8BBE",
     # Payments standards
     "ISO 20022": "#0E5A56",
     "SWIFT MT": "#8A6A14",
@@ -232,47 +177,38 @@ def fetch_languages(user: str, repo_name: str) -> list[str]:
     return []
 
 
-def _is_recent(repo: dict, cutoff: datetime) -> bool:
-    pushed = repo.get("pushed_at")
-    if not pushed:
-        return False
-    try:
-        dt = datetime.fromisoformat(pushed.replace("Z", "+00:00"))
-    except ValueError:
-        return False
-    return dt >= cutoff
+def select_listed(repos: list[dict]) -> list[dict]:
+    """Return the LISTED repos in page order, or fail loudly.
 
-
-def filter_repos(repos: list[dict]) -> list[dict]:
-    cutoff = datetime.now(timezone.utc) - timedelta(days=ACTIVE_WINDOW_DAYS)
-    kept = []
-    for r in repos:
-        if r.get("fork"):
-            continue
-        if r.get("archived"):
-            continue
-        # Accept without a GitHub description if we have an override for it.
-        has_desc = bool((r.get("description") or "").strip())
-        if not has_desc and r.get("name") not in DESCRIPTION_OVERRIDE:
-            continue
-        if r.get("name") in EXCLUDE:
-            continue
-        if not _is_recent(r, cutoff):
-            continue
-        kept.append(r)
-    return kept
-
-
-def sort_by_recency(repos: list[dict]) -> list[dict]:
-    return sorted(repos, key=lambda r: r.get("pushed_at") or "", reverse=True)
-
-
-def order_with_featured(repos: list[dict]) -> list[dict]:
-    """Featured repos first (in FEATURED order), then the rest by recency."""
+    This is the inclusion rule as a build invariant. A card must link somewhere
+    a visitor can actually go, and must carry text from the repo itself — so a
+    listed project missing any of those three things breaks the build rather
+    than shipping a card that advertises nothing.
+    """
     by_name = {r["name"]: r for r in repos}
-    featured = [by_name[name] for name in FEATURED if name in by_name]
-    rest = sort_by_recency([r for r in repos if r["name"] not in FEATURED])
-    return featured + rest
+
+    missing = [name for name in LISTED if name not in by_name]
+    if missing:
+        raise RuntimeError(
+            f"LISTED names not found among {GITHUB_USER}'s repos: {', '.join(missing)}. "
+            "Renamed, deleted, or made private?"
+        )
+
+    no_landing = [name for name in LISTED if name not in LANDING_URL]
+    if no_landing:
+        raise RuntimeError(
+            f"LISTED but no LANDING_URL: {', '.join(no_landing)}. Every card must link "
+            "to something usable — add a URL, or drop the name from LISTED."
+        )
+
+    no_desc = [name for name in LISTED if not (by_name[name].get("description") or "").strip()]
+    if no_desc:
+        raise RuntimeError(
+            f"LISTED but no GitHub description: {', '.join(no_desc)}. Card text comes "
+            "from the repo description — set it on GitHub."
+        )
+
+    return [by_name[name] for name in LISTED]
 
 
 def tech_chips_for(user: str, repo: dict) -> list[str]:
@@ -314,8 +250,7 @@ def render_cards(user: str, repos: list[dict]) -> str:
         raw_name = r["name"]
         name = html.escape(raw_name)
         source_url = html.escape(r["html_url"], quote=True)
-        raw_desc = DESCRIPTION_OVERRIDE.get(raw_name, (r.get("description") or "").strip())
-        desc = html.escape(raw_desc)
+        desc = html.escape((r.get("description") or "").strip())
         chips = tech_chips_for(user, r)
         primary_lang = chips[0] if chips else (r.get("language") or "")
         dot_color = LANG_COLORS.get(primary_lang, "#9a9a9a")
@@ -325,28 +260,19 @@ def render_cards(user: str, repos: list[dict]) -> str:
             for c in chips
         )
 
-        landing = LANDING_URL.get(raw_name)
-        if landing:
-            landing_url = html.escape(landing, quote=True)
-            body = _card_body(name, desc, dot_color, chip_html)
-            card = (
-                f'        <div class="card">\n'
-                f'          <a class="card-repo" href="{source_url}" '
-                f'aria-label="{name} source on GitHub" title="Source on GitHub">\n'
-                f'            {GITHUB_ICON_SVG}\n'
-                f'          </a>\n'
-                f'          <a class="card-primary" href="{landing_url}">\n'
-                f'{body}\n'
-                f'          </a>\n'
-                f'        </div>'
-            )
-        else:
-            body = _card_body(name, desc, dot_color, chip_html)
-            card = (
-                f'        <a class="card" href="{source_url}">\n'
-                f'{body}\n'
-                f'        </a>'
-            )
+        landing_url = html.escape(LANDING_URL[raw_name], quote=True)
+        body = _card_body(name, desc, dot_color, chip_html)
+        card = (
+            f'        <div class="card">\n'
+            f'          <a class="card-repo" href="{source_url}" '
+            f'aria-label="{name} source on GitHub" title="Source on GitHub">\n'
+            f'            {GITHUB_ICON_SVG}\n'
+            f'          </a>\n'
+            f'          <a class="card-primary" href="{landing_url}">\n'
+            f'{body}\n'
+            f'          </a>\n'
+            f'        </div>'
+        )
         lines.append(card)
     lines.append("      </div>")
     return "\n".join(lines)
@@ -374,10 +300,13 @@ def main() -> int:
     except urllib.error.HTTPError as e:
         print(f"GitHub API error: {e}", file=sys.stderr)
         return 1
-    kept = filter_repos(repos)
-    kept = order_with_featured(kept)
-    print(f"Fetched {len(repos)} repos, kept {len(kept)} after filtering.")
-    block = render_cards(GITHUB_USER, kept)
+    try:
+        selected = select_listed(repos)
+    except RuntimeError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    print(f"Fetched {len(repos)} repos, listing {len(selected)}.")
+    block = render_cards(GITHUB_USER, selected)
     changed = rewrite_index(block)
     print("index.html updated." if changed else "index.html unchanged.")
     return 0

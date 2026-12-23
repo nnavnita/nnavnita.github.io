@@ -1,1 +1,7 @@
 .DS_Store
+
+# Brainstorming / design / plan docs stay local — never pushed.
+docs/superpowers/
+
+# Python bytecode from running scripts/ locally.
+__pycache__/
